@@ -1,5 +1,6 @@
 import type { Song } from "@/types/song";
-import { streamUrl } from "@/lib/api-base";
+
+export const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 
 export type ApiTrack = {
   videoId: string;
@@ -21,10 +22,11 @@ export function mapApiTrackToSong(item: ApiTrack): Song {
     year: item.year || new Date().getFullYear(),
     genre: ["Music"],
     thumbnailUrl: item.thumbnail || "/placeholder.svg",
-    previewUrl: streamUrl(item.videoId),
+    previewUrl: "",
+    youtubeUrl: `https://music.youtube.com/watch?v=${item.videoId}`,
   };
 }
 
 export function mapApiTracks(items: ApiTrack[]): Song[] {
-  return (items || []).map(mapApiTrackToSong);
+  return items.filter((item) => YOUTUBE_ID.test(item.videoId)).map(mapApiTrackToSong);
 }

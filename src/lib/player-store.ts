@@ -11,6 +11,7 @@ let queueIndex = -1;
 let status: PlaybackStatus = "idle";
 let errorDetails: { code: string; message: string; videoId: string } | null = null;
 let sessionRecordedTrack = "";
+let playbackRequest = 0;
 const listeners = new Set<StoreListener>();
 
 function currentTrack(): Song | null {
@@ -67,11 +68,17 @@ function playIndex(index: number) {
   a.src = track.previewUrl;
   queueIndex = index;
   sessionRecordedTrack = "";
+  startPlayback(a, track);
+}
+
+function startPlayback(element: HTMLAudioElement, track: Song) {
+  const request = ++playbackRequest;
   status = "loading";
   errorDetails = null;
   emit();
-  a.play().catch((err) => {
-    console.error("[Player] play() rejected:", err);
+  element.play().catch((error) => {
+    if (request !== playbackRequest) return;
+    console.error("[Player] Playback failed:", error);
     status = "error";
     errorDetails = { code: "PLAYBACK_UNAVAILABLE", message: "Playback unavailable for this track.", videoId: track.id };
     emit();
@@ -85,18 +92,15 @@ export function setQueue(tracks: Song[], startIndex = 0) {
 }
 
 export function playTrack(track: Song, tracks?: Song[]) {
-  const list = tracks && tracks.length > 0 ? tracks : queue.length > 0 ? queue : [track];
-  const index = list.findIndex((t) => t.id === track.id);
-  queue = list;
-  playIndex(index >= 0 ? index : 0);
+  const list = tracks?.length ? tracks : queue;
+  const index = list.findIndex((item) => item.id === track.id);
+  queue = index >= 0 ? list : [track];
+  playIndex(Math.max(index, 0));
 }
 
 export function toggleTrack(track: Song, tracks?: Song[]) {
-  const a = ensureAudio();
-  if (currentTrack()?.id === track.id && (status === "playing" || status === "loading")) {
-    a.pause();
-    status = "idle";
-    emit();
+  if (currentTrack()?.id === track.id) {
+    togglePlayPause();
     return;
   }
   playTrack(track, tracks);
@@ -106,20 +110,18 @@ export function togglePlayPause() {
   const a = ensureAudio();
   const track = currentTrack();
   if (!track) return;
-  if (status === "playing") { a.pause(); status = "idle"; emit(); return; }
-  if ((status === "idle" || status === "error") && a.src) {
-    status = "loading";
-    errorDetails = null;
+  if (status === "playing" || status === "loading") {
+    playbackRequest++;
+    a.pause();
+    status = "idle";
     emit();
-    a.play().catch((err) => {
-      console.error("[Player] retry rejected:", err);
-      status = "error";
-      errorDetails = { code: "PLAYBACK_UNAVAILABLE", message: "Playback unavailable for this track.", videoId: track.id };
-      emit();
-    });
     return;
   }
-  playIndex(queueIndex);
+  if (status === "error") {
+    playIndex(queueIndex);
+    return;
+  }
+  startPlayback(a, track);
 }
 
 export function playNext() { if (queueIndex < queue.length - 1) playIndex(queueIndex + 1); }
@@ -128,7 +130,14 @@ export function playPrev() {
   if (a.currentTime > 3 && status === "playing") { a.currentTime = 0; return; }
   if (queueIndex > 0) playIndex(queueIndex - 1);
 }
-export function stop() { if (audio) audio.pause(); queueIndex = -1; status = "idle"; errorDetails = null; emit(); }
+export function stop() {
+  playbackRequest++;
+  if (audio) audio.pause();
+  queueIndex = -1;
+  status = "idle";
+  errorDetails = null;
+  emit();
+}
 
 export function useAudioProgress() {
   const [state, setState] = useState({ currentTime: 0, duration: 0 });

@@ -8,4 +8,6 @@ export type Song = {
   genre: string[];
   thumbnailUrl: string;
   previewUrl: string;
+  downloadUrl?: string;
+  youtubeUrl?: string;
 };

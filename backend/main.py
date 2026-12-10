@@ -6,8 +6,8 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.responses import StreamingResponse
-from resolver import ResolvedAudio, resolve_audio
-from search import search_songs
+from resolver import VIDEO_ID_RE, ResolvedAudio, resolve_audio
+from search import get_song, search_songs
 
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:5173")
 FILENAME_RE = re.compile(r"[^A-Za-z0-9 ._()\-]+")
@@ -24,6 +24,26 @@ async def search(q: str):
         return await asyncio.to_thread(search_songs, query)
     except Exception:
         raise HTTPException(status_code=502, detail="YouTube Music search failed") from None
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
+
+@app.get("/song/{video_id}")
+async def song(video_id: str):
+    if not VIDEO_ID_RE.fullmatch(video_id):
+        raise HTTPException(status_code=400, detail="Invalid YouTube video ID")
+    try:
+        track = await asyncio.wait_for(asyncio.to_thread(get_song, video_id), timeout=7)
+    except TimeoutError:
+        raise HTTPException(status_code=504, detail="Track details request timed out") from None
+    except Exception:
+        raise HTTPException(status_code=502, detail="YouTube Music details unavailable") from None
+    if track is None:
+        raise HTTPException(status_code=404, detail="Track not found")
+    return track
 
 
 async def _resolve(video_id: str) -> ResolvedAudio:

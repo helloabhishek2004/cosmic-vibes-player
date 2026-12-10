@@ -4,12 +4,12 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Search } from "lucide-react";
 import { Starfield } from "@/components/Starfield";
 import { Doodles } from "@/components/Doodles";
-import { DownloadModal } from "@/components/DownloadModal";
 import { LazySongGrid } from "@/components/LazySongGrid";
 import { stop } from "@/lib/audio-player";
 import { type Song } from "@/types/song";
 import client from "@/api/client";
-import { mapApiTracks } from "@/lib/map-song";
+import { mapApiTracks, type ApiTrack } from "@/lib/map-song";
+import { getTrendingTracks, searchAudius } from "@/lib/audius";
 import { getRecentlyPlayed, rankLocalRecommendations, type HistoryEntry } from "@/lib/recommendations";
 
 const SEARCH_DEBOUNCE_MS = 400;
@@ -34,7 +34,9 @@ function Home() {
   const [loading, setLoading] = useState(false);
   const [trendingLoading, setTrendingLoading] = useState(true);
   const [focused, setFocused] = useState(false);
-  const [downloadFor, setDownloadFor] = useState<Song | null>(null);
+  const [source, setSource] = useState<"audius" | "youtube">("audius");
+  const [feedAttempt, setFeedAttempt] = useState(0);
+  const [downloadableOnly, setDownloadableOnly] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [trendingError, setTrendingError] = useState("");
   const [recent, setRecent] = useState<HistoryEntry[]>([]);
@@ -42,7 +44,11 @@ function Home() {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isSearching = query.trim().length >= MIN_SEARCH_LENGTH;
-  const displayResults = isSearching ? results : trending;
+  const filterAvailable = !isSearching || source === "audius";
+  const tracks = isSearching ? results : trending;
+  const displayResults = filterAvailable && downloadableOnly
+    ? tracks.filter((song) => song.downloadUrl)
+    : tracks;
   const displayLoading = isSearching ? loading : trendingLoading;
 
   useEffect(() => () => stop(), []);
@@ -55,28 +61,33 @@ function Home() {
   }, []);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
+    setTrendingLoading(true);
+    setTrendingError("");
     (async () => {
       try {
-        const response = await client.get("/api/trending", { params: { country: "IN" } });
-        const tracks = mapApiTracks(response.data);
-        if (active) {
+        const tracks = await getTrendingTracks(controller.signal);
+        if (!controller.signal.aborted) {
           setTrending(tracks);
           setTrendingError(tracks.length ? "" : "No live recommendations are available right now.");
         }
       } catch (err) {
+        if (controller.signal.aborted) return;
         console.error("Trending API failed:", err);
-        if (active) setTrendingError("Live recommendations are temporarily unavailable.");
+        setTrendingError("Live recommendations are temporarily unavailable.");
       } finally {
-        if (active) setTrendingLoading(false);
+        if (!controller.signal.aborted) setTrendingLoading(false);
       }
     })();
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
+  }, [feedAttempt]);
+
+  useEffect(() => () => {
+    searchAbort.current?.abort();
+    if (debounceRef.current) clearTimeout(debounceRef.current);
   }, []);
 
-  const runSearch = useCallback(async (q: string) => {
+  const runSearch = useCallback(async (q: string, catalog: typeof source) => {
     const trimmed = q.trim();
     if (trimmed.length < MIN_SEARCH_LENGTH) {
       setResults([]);
@@ -92,11 +103,12 @@ function Home() {
     setSearchError("");
 
     try {
-      const response = await client.get("/api/search", {
-        params: { q: trimmed },
-        signal: controller.signal,
-      });
-      const tracks = mapApiTracks(response.data);
+      const tracks = catalog === "audius"
+        ? await searchAudius(trimmed, controller.signal)
+        : mapApiTracks((await client.get<ApiTrack[]>("/search", {
+            params: { q: trimmed },
+            signal: controller.signal,
+          })).data);
       if (!controller.signal.aborted) {
         setResults(tracks);
         if (!tracks.length) setSearchError("No songs found. Try another title or artist.");
@@ -104,34 +116,35 @@ function Home() {
     } catch (err: unknown) {
       if (controller.signal.aborted) return;
       console.error("Search API failed:", err);
+      setResults([]);
       setSearchError("Search is temporarily unavailable. Try again in a moment.");
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
   }, []);
 
-  const scheduleSearch = useCallback((q: string) => {
+  const scheduleSearch = useCallback((q: string, catalog: typeof source) => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
+    searchAbort.current?.abort();
     const trimmed = q.trim();
     if (trimmed.length < MIN_SEARCH_LENGTH) {
       setResults([]);
       setLoading(false);
       setSearchError("");
-      searchAbort.current?.abort();
       return;
     }
     setLoading(true);
-    debounceRef.current = setTimeout(() => void runSearch(q), SEARCH_DEBOUNCE_MS);
+    debounceRef.current = setTimeout(() => void runSearch(q, catalog), SEARCH_DEBOUNCE_MS);
   }, [runSearch]);
 
   const handleQueryChange = (value: string) => {
     setQuery(value);
-    scheduleSearch(value);
+    scheduleSearch(value, source);
   };
 
   const submitSearch = () => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    void runSearch(query);
+    void runSearch(query, source);
   };
 
   const suggestions = isSearching && !loading ? results.slice(0, 6) : [];
@@ -160,7 +173,7 @@ function Home() {
                 onChange={(e) => handleQueryChange(e.target.value)}
                 onFocus={() => setFocused(true)}
                 onBlur={() => setTimeout(() => setFocused(false), 150)}
-                placeholder="Search for songs, artists, albums…"
+                placeholder="Search for songs or artists…"
                 aria-label="Search songs"
                 className="flex-1 bg-transparent outline-none px-4 text-base placeholder:text-muted-foreground"
               />
@@ -174,7 +187,7 @@ function Home() {
                 <motion.ul initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="absolute left-0 right-0 mt-2 glass rounded-2xl overflow-hidden z-20 max-h-72 overflow-y-auto" role="listbox">
                   {suggestions.map((s) => (
                     <li key={s.id}>
-                      <button type="button" onMouseDown={() => { setQuery(s.title); void runSearch(s.title); }} className="w-full text-left px-5 py-3 hover:bg-white/10 flex items-center gap-3 transition">
+                      <button type="button" onClick={() => { setQuery(s.title); scheduleSearch(s.title, source); }} className="w-full text-left px-5 py-3 hover:bg-white/10 flex items-center gap-3 transition">
                         <img src={s.thumbnailUrl} alt="" className="w-9 h-9 rounded-lg object-cover" loading="lazy" />
                         <div className="min-w-0">
                           <p className="text-sm font-medium truncate">{s.title}</p>
@@ -188,34 +201,70 @@ function Home() {
             </AnimatePresence>
           </motion.div>
 
+          <div className="mx-auto mt-4 flex max-w-2xl justify-center gap-2" role="group" aria-label="Search catalog">
+            {(["audius", "youtube"] as const).map((catalog) => (
+              <button
+                key={catalog}
+                type="button"
+                aria-pressed={source === catalog}
+                onClick={() => {
+                  if (source === catalog) return;
+                  setSource(catalog);
+                  scheduleSearch(query, catalog);
+                }}
+                className={`rounded-full px-4 py-2 text-sm ${source === catalog ? "glass text-white" : "text-muted-foreground hover:text-white"}`}
+              >
+                {catalog === "audius" ? "Audius" : "YouTube Music"}
+              </button>
+            ))}
+          </div>
+
           <motion.section initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }} className="mt-14" aria-label="Music discovery">
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-sm uppercase tracking-widest text-muted-foreground">
                 {isSearching ? `Results for "${query.trim()}"` : "Recommended for you"}
               </h2>
-              {!isSearching && !trendingLoading && trending.length > 0 && <span className="text-xs text-muted-foreground">Live • YouTube Music</span>}
+              {filterAvailable && (
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <input type="checkbox" checked={downloadableOnly} onChange={(event) => setDownloadableOnly(event.target.checked)} />
+                  Downloadable only
+                </label>
+              )}
             </div>
-            <LazySongGrid songs={displayResults} loading={displayLoading} onDownload={setDownloadFor} playlist={displayResults} />
-            {!displayLoading && (isSearching ? searchError : trendingError) && (
-              <p className="mt-4 text-center text-sm text-muted-foreground">{isSearching ? searchError : trendingError}</p>
+            {!displayLoading && (isSearching ? searchError : trendingError) ? (
+              <div className="glass rounded-3xl p-8 text-center text-sm text-muted-foreground">
+                <p role="status">{isSearching ? searchError : trendingError}</p>
+                {!isSearching && (
+                  <button type="button" className="mt-3 text-white underline" onClick={() => setFeedAttempt((attempt) => attempt + 1)}>
+                    Retry feed
+                  </button>
+                )}
+              </div>
+            ) : (
+              !displayLoading && tracks.length > 0 && displayResults.length === 0 ? (
+                <p className="glass rounded-3xl p-8 text-center text-sm text-muted-foreground">
+                  No downloadable tracks in these results.
+                </p>
+              ) : (
+                <LazySongGrid songs={displayResults} loading={displayLoading} />
+              )
             )}
           </motion.section>
           {!isSearching && recent.length > 0 && (
             <section className="mt-12" aria-label="Recently played">
               <h2 className="text-sm uppercase tracking-widest text-muted-foreground mb-5">Recently Played</h2>
-              <LazySongGrid songs={recent.slice(0, 6)} loading={false} onDownload={setDownloadFor} playlist={recent} />
+              <LazySongGrid songs={recent.slice(0, 6)} loading={false} playlist={recent} />
             </section>
           )}
           {!isSearching && trending.length > 0 && (
             <section className="mt-12" aria-label="Made for you">
               <h2 className="text-sm uppercase tracking-widest text-muted-foreground mb-5">Made For You</h2>
-              <LazySongGrid songs={rankLocalRecommendations(trending).slice(0, 6)} loading={false} onDownload={setDownloadFor} playlist={trending} />
+              <LazySongGrid songs={rankLocalRecommendations(trending).slice(0, 6)} loading={false} playlist={trending} />
             </section>
           )}
         </div>
       </main>
 
-      <DownloadModal open={!!downloadFor} onClose={() => setDownloadFor(null)} songTitle={downloadFor ? `${downloadFor.title} — ${downloadFor.artist}` : ""} videoId={downloadFor ? downloadFor.id : ""} />
     </>
   );
 }
