@@ -20,8 +20,15 @@ def search_songs(query: str) -> list[dict]:
 
 
 def get_song(video_id: str) -> dict | None:
-    queue = YTMusic().get_watch_playlist(videoId=video_id, limit=1)
-    return next(
-        (_metadata(track) for track in queue.get("tracks", []) if track.get("videoId") == video_id),
-        None,
-    )
+    details = YTMusic().get_song(video_id).get("videoDetails") or {}
+    if details.get("videoId") != video_id:
+        return None
+
+    seconds = int(details.get("lengthSeconds") or 0)
+    return _metadata({
+        "videoId": video_id,
+        "title": details.get("title"),
+        "artists": [{"name": details.get("author")}],
+        "duration": f"{seconds // 60}:{seconds % 60:02d}",
+        "thumbnails": (details.get("thumbnail") or {}).get("thumbnails"),
+    })

@@ -1,8 +1,9 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { motion } from "framer-motion";
-import { ArrowLeft, Download, ExternalLink, Loader2, Pause, Play } from "lucide-react";
+import { ArrowLeft, ExternalLink, Loader2, Pause, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Starfield } from "@/components/Starfield";
+import { TrackDownload } from "@/components/TrackDownload";
 import { stop as stopAudio, toggleTrack, usePlayback, useAudioProgress, seek } from "@/lib/audio-player";
 import { type Song } from "@/types/song";
 import client from "@/api/client";
@@ -110,11 +111,7 @@ function SongPage() {
             </div>
             )}
             {active && status === "error" && <p className="mt-3 text-sm text-red-300">{errorDetails?.message || "Playback failed. Tap play to retry."}</p>}
-            {song.downloadUrl && (
-              <a href={song.downloadUrl} aria-label={`Download ${song.title}`} className="mt-5 h-14 px-8 rounded-full gradient-bg text-white font-semibold inline-flex items-center gap-3 shadow-[0_10px_40px_-10px_rgba(123,111,240,0.8)]">
-                <Download size={20} /> Download original
-              </a>
-            )}
+            <TrackDownload key={song.id} song={song} className="mt-5 h-14 px-8 rounded-full gradient-bg text-white font-semibold inline-flex items-center gap-3 shadow-[0_10px_40px_-10px_rgba(123,111,240,0.8)] disabled:opacity-70" />
           </div>
         </motion.div>
       </div></main>

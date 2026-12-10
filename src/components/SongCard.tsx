@@ -1,7 +1,8 @@
 import { motion } from "framer-motion";
 import { Link } from "@tanstack/react-router";
-import { Download, ExternalLink, Loader2, Pause, Play } from "lucide-react";
+import { ExternalLink, Loader2, Pause, Play } from "lucide-react";
 import { YOUTUBE_ID } from "@/lib/map-song";
+import { TrackDownload } from "@/components/TrackDownload";
 import { useState } from "react";
 import type { Song } from "@/types/song";
 import { toggleTrack, usePlayback } from "@/lib/audio-player";
@@ -50,11 +51,7 @@ export function SongCard({ song, playlist }: { song: Song; playlist?: Song[] }) 
         <p className="text-sm text-muted-foreground truncate">{song.artist}</p>
         <p className="text-xs text-muted-foreground mt-1">{song.duration}</p>
       </Link>
-      {song.downloadUrl && (
-        <a href={song.downloadUrl} aria-label={`Download ${song.title}`} className="mt-3 w-full py-2.5 rounded-full glass hover:bg-white/10 flex items-center justify-center gap-2 text-sm font-medium transition">
-          <Download size={16} /> Download
-        </a>
-      )}
+      <TrackDownload song={song} className="mt-3 w-full py-2.5 rounded-full glass hover:bg-white/10 flex items-center justify-center gap-2 text-sm font-medium transition disabled:opacity-70" />
       {youtubeUrl && (
         <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" className="mt-3 w-full py-2.5 rounded-full glass hover:bg-white/10 flex items-center justify-center gap-2 text-sm font-medium transition">
           <ExternalLink size={16} /> YouTube Music

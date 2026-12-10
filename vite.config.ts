@@ -5,21 +5,16 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { nitro } from "nitro/vite";
 
-export default defineConfig({
-  server: {
-    proxy: {
-      "/youtube-api": {
-        target: "https://cosmic-vibes-backend.onrender.com",
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/youtube-api/, ""),
-      },
-    },
-  },
+export default defineConfig(({ command }) => ({
   plugins: [
     tanstackStart({ server: { entry: "src/server.ts" } }),
-    nitro(),
+    nitro(command === "serve" ? {
+      routeRules: {
+        "/youtube-api/**": { proxy: "https://cosmic-vibes-backend.onrender.com/**" },
+      },
+    } : {}),
     react(),
     tailwindcss(),
     tsconfigPaths(),
   ],
-});
+}));
