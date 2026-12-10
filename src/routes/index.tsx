@@ -211,7 +211,7 @@ function Home() {
                 )}
               </div>
             ) : (
-              <LazySongGrid songs={displayResults} loading={displayLoading} />
+              <LazySongGrid songs={displayResults} loading={displayLoading} offerDownloadLookup={isSearching} />
             )}
           </motion.section>
           {!isSearching && recent.length > 0 && (

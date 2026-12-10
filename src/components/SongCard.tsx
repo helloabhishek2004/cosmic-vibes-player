@@ -10,7 +10,7 @@ import { toggleTrack, usePlayback } from "@/lib/audio-player";
 const SELECTED_SONG_KEY = "dua.mp3:selected-song";
 const PLACEHOLDER = "/placeholder.svg";
 
-export function SongCard({ song, playlist }: { song: Song; playlist?: Song[] }) {
+export function SongCard({ song, playlist, offerDownloadLookup }: { song: Song; playlist?: Song[]; offerDownloadLookup?: boolean }) {
   const { active, status } = usePlayback(song.id);
   const [imageSrc, setImageSrc] = useState(song.thumbnailUrl || PLACEHOLDER);
   const [loaded, setLoaded] = useState(false);
@@ -63,7 +63,7 @@ export function SongCard({ song, playlist }: { song: Song; playlist?: Song[] }) 
         <p className="text-sm text-muted-foreground truncate">{song.artist}</p>
         <p className="text-xs text-muted-foreground mt-1">{song.duration}</p>
       </Link>
-      <TrackDownload song={song} className="mt-3 w-full py-2.5 rounded-full glass hover:bg-white/10 flex items-center justify-center gap-2 text-sm font-medium transition disabled:opacity-70" />
+      <TrackDownload song={song} allowLookup={offerDownloadLookup && Boolean(youtubeUrl)} className="mt-3 w-full py-2.5 rounded-full glass hover:bg-white/10 flex items-center justify-center gap-2 text-sm font-medium transition disabled:opacity-70" />
       {youtubeUrl && (
         <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" className="mt-3 w-full py-2.5 rounded-full glass hover:bg-white/10 flex items-center justify-center gap-2 text-sm font-medium transition">
           <ExternalLink size={16} /> YouTube Music

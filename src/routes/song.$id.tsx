@@ -7,7 +7,8 @@ import { TrackDownload } from "@/components/TrackDownload";
 import { stop as stopAudio, toggleTrack, usePlayback, useAudioProgress, seek } from "@/lib/audio-player";
 import { type Song } from "@/types/song";
 import client from "@/api/client";
-import { findMatchingAudio, getAudiusTrack } from "@/lib/audius";
+import { getAudiusTrack } from "@/lib/audius";
+import { resolveRecordingSource } from "@/lib/recording-source";
 import { mapApiTrackToSong, YOUTUBE_ID, type ApiTrack } from "@/lib/map-song";
 
 const SELECTED_SONG_KEY = "dua.mp3:selected-song";
@@ -95,23 +96,7 @@ function SongDetails({ song, autoPlay }: { song: Song; autoPlay: boolean }) {
     const controller = new AbortController();
     setMatchedAudio(undefined);
     setLookupError(false);
-    const lookup = async () => {
-      const match = await findMatchingAudio(song, controller.signal);
-      if (match?.mp3Source || controller.signal.aborted) return match;
-      if (song.isrc && song.duration !== "0:00") return match;
-
-      const metadata = await client.get<ApiTrack>(`/song/${song.id}`, {
-        signal: controller.signal,
-        timeout: 5_000,
-      }).then((response) => response.data, () => null);
-
-      if (!metadata || metadata.videoId !== song.id || controller.signal.aborted) return match;
-      const duration = song.duration === "0:00" && metadata.duration ? metadata.duration : song.duration;
-      const isrc = song.isrc || metadata.isrc;
-      if (duration === song.duration && isrc === song.isrc) return match;
-      return await findMatchingAudio({ ...song, duration, isrc }, controller.signal) ?? match;
-    };
-    void lookup().then(
+    void resolveRecordingSource(song, controller.signal).then(
       (match) => { if (!controller.signal.aborted) setMatchedAudio(match); },
       () => { if (!controller.signal.aborted) setLookupError(true); },
     );

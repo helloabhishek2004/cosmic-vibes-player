@@ -7,11 +7,13 @@ export function LazySongGrid({
   playlist,
   loading,
   loadingCount = 8,
+  offerDownloadLookup = false,
 }: {
   songs: Song[];
   playlist?: Song[];
   loading?: boolean;
   loadingCount?: number;
+  offerDownloadLookup?: boolean;
 }) {
   const queue = (playlist ?? songs).filter((song) => song.id.startsWith("audius-"));
   if (!loading && songs.length === 0) {
@@ -26,7 +28,7 @@ export function LazySongGrid({
     <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {loading
         ? Array.from({ length: loadingCount }, (_, index) => <SongCardSkeleton key={index} />)
-        : songs.map((song) => <SongCard key={song.id} song={song} playlist={queue} />)}
+        : songs.map((song) => <SongCard key={song.id} song={song} playlist={queue} offerDownloadLookup={offerDownloadLookup} />)}
     </div>
   );
 }
