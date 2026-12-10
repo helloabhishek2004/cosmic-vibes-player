@@ -13,6 +13,21 @@ import { mapApiTrackToSong, YOUTUBE_ID, type ApiTrack } from "@/lib/map-song";
 const SELECTED_SONG_KEY = "dua.mp3:selected-song";
 const PLACEHOLDER = "/placeholder.svg";
 
+const recordingStores = new Map([
+  ["OsfAnsMY21M", [
+    {
+      label: "Buy MP3 on Qobuz",
+      url: "https://www.qobuz.com/us-en/album/future-nostalgia-dua-lipa/l6rshvwhqq05b",
+      detail: "Select track 5, Levitating. Available in supported countries.",
+    },
+    {
+      label: "Buy on iTunes Store India",
+      url: "https://music.apple.com/in/album/levitating/1538003494?i=1538003843&app=itunes",
+      detail: "Downloads as AAC. You can convert the purchased file to MP3.",
+    },
+  ]],
+]);
+
 function getRememberedSong(id: string): Song | null {
   if (typeof window === "undefined") return null;
   try {
@@ -100,6 +115,7 @@ function SongDetails({ song, autoPlay }: { song: Song; autoPlay: boolean }) {
   }, [song, attempt]);
 
   const playable = song.youtubeUrl ? matchedAudio : song;
+  const storeOptions = recordingStores.get(song.id);
   useEffect(() => setImageSrc(song.thumbnailUrl || PLACEHOLDER), [song.thumbnailUrl]);
   const { active, status, errorDetails } = usePlayback(song.id);
   const { currentTime, duration } = useAudioProgress();
@@ -175,7 +191,19 @@ function SongDetails({ song, autoPlay }: { song: Song; autoPlay: boolean }) {
             {playable?.downloadUrl && (
               <TrackDownload song={playable} className="mt-5 h-14 px-8 rounded-full gradient-bg text-white font-semibold inline-flex items-center gap-3 shadow-[0_10px_40px_-10px_rgba(123,111,240,0.8)] disabled:opacity-70" />
             )}
-            {song.youtubeUrl && !playable?.downloadUrl && (
+            {storeOptions && !playable?.downloadUrl && (
+              <section aria-label="Purchase a download" className="mt-5 space-y-3">
+                {storeOptions.map((option) => (
+                  <div key={option.url}>
+                    <a href={option.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm underline">
+                      {option.label} <ExternalLink size={14} aria-hidden />
+                    </a>
+                    <p className="mt-1 text-xs text-muted-foreground">{option.detail}</p>
+                  </div>
+                ))}
+              </section>
+            )}
+            {song.youtubeUrl && !playable?.downloadUrl && !storeOptions && (
               <p role="status" className="mt-4 text-sm text-muted-foreground">
                 {lookupError ? (
                   <>Download check unavailable. <button type="button" onClick={() => setAttempt((current) => current + 1)} className="underline">Retry</button></>
