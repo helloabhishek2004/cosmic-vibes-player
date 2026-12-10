@@ -5,6 +5,7 @@ import { ArrowRight, Search } from "lucide-react";
 import { Starfield } from "@/components/Starfield";
 import { Doodles } from "@/components/Doodles";
 import { LazySongGrid } from "@/components/LazySongGrid";
+import { TrackLinkLookup } from "@/components/TrackLinkLookup";
 import { stop } from "@/lib/audio-player";
 import { type Song } from "@/types/song";
 import client from "@/api/client";
@@ -194,6 +195,8 @@ function Home() {
               )}
             </AnimatePresence>
           </motion.div>
+
+          <TrackLinkLookup />
 
           <motion.section initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }} className="mt-14" aria-label="Music discovery">
             <div className="flex items-center justify-between mb-5">

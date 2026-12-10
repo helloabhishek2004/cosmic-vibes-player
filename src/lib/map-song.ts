@@ -1,6 +1,8 @@
 import type { Song } from "@/types/song";
 
-export const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+import { YOUTUBE_ID } from "@/lib/youtube-link";
+
+export { YOUTUBE_ID };
 
 export type ApiTrack = {
   videoId: string;

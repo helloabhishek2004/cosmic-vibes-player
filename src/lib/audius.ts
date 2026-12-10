@@ -1,4 +1,5 @@
 import type { Song } from "@/types/song";
+import { getYouTubeVideoId } from "@/lib/youtube-link";
 
 const API = "https://api.audius.co/v1";
 const TRACK_ID = /^audius-([A-Za-z0-9]{5,16})$/;
@@ -66,22 +67,14 @@ function durationSeconds(duration: string): number {
 }
 
 function linksToVideo(description: string, videoId: string): boolean {
-  for (const link of description.matchAll(/https?:\/\/[^\s<>"')]+/gi)) {
-    try {
-      const url = new URL(link[0]);
-      if (url.hostname === "youtu.be" && url.pathname === "/" + videoId) return true;
-      if (["www.youtube.com", "youtube.com", "music.youtube.com"].includes(url.hostname)
-        && url.pathname === "/watch" && url.searchParams.get("v") === videoId) return true;
-    } catch {
-      continue;
-    }
-  }
-  return false;
+  return Array.from(description.matchAll(/https?:\/\/[^\s<>"')]+/gi))
+    .some(([link]) => getYouTubeVideoId(link) === videoId);
 }
 
 function matchesRecording(source: AudiusTrack, song: Song): boolean {
   const seconds = durationSeconds(song.duration);
-  if (!seconds || !Number.isFinite(source.duration) || Math.abs(source.duration - seconds) > 2) return false;
+  if (!Number.isFinite(source.duration) || source.duration <= 0) return false;
+  if (seconds > 0 && Math.abs(source.duration - seconds) > 2) return false;
 
   const isrc = source.isrc?.replace(/-/g, "").toUpperCase();
   if (song.isrc && isrc) return song.isrc === isrc && Boolean(source.ddex_app || source.user?.is_verified);

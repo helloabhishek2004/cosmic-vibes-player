@@ -177,28 +177,30 @@ function SongDetails({ song, autoPlay }: { song: Song; autoPlay: boolean }) {
             </div>
             )}
             {active && status === "error" && <p className="mt-3 text-sm text-red-300">{errorDetails?.message || "Playback failed. Tap play to retry."}</p>}
-            {playable?.mp3Source && (
-              <TrackDownload song={playable} className="mt-5 h-14 px-8 rounded-full gradient-bg text-white font-semibold inline-flex items-center gap-3 shadow-[0_10px_40px_-10px_rgba(123,111,240,0.8)] disabled:opacity-70" />
-            )}
-            {storeOptions && !playable?.mp3Source && (
-              <section aria-label="Purchase a download" className="mt-5 space-y-3">
-                {storeOptions.map((option) => (
-                  <div key={option.url}>
-                    <a href={option.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm underline">
-                      {option.label} <ExternalLink size={14} aria-hidden />
-                    </a>
-                    <p className="mt-1 text-xs text-muted-foreground">{option.detail}</p>
-                  </div>
-                ))}
-              </section>
-            )}
-            {song.youtubeUrl && !playable?.mp3Source && !storeOptions && (
-              <p role="status" className="mt-4 text-sm text-muted-foreground">
-                {lookupError ? (
-                  <>Download check unavailable. <button type="button" onClick={() => setAttempt((current) => current + 1)} className="underline">Retry</button></>
-                ) : matchedAudio === undefined ? "Checking for a downloadable copy…" : "No verified download is available for this recording."}
-              </p>
-            )}
+            <section id="download" aria-label="Download options" className="scroll-mt-6">
+              {playable?.mp3Source && (
+                <TrackDownload song={playable} className="mt-5 h-14 px-8 rounded-full gradient-bg text-white font-semibold inline-flex items-center gap-3 shadow-[0_10px_40px_-10px_rgba(123,111,240,0.8)] disabled:opacity-70" />
+              )}
+              {storeOptions && !playable?.mp3Source && (
+                <section aria-label="Purchase a download" className="mt-5 space-y-3">
+                  {storeOptions.map((option) => (
+                    <div key={option.url}>
+                      <a href={option.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm underline">
+                        {option.label} <ExternalLink size={14} aria-hidden />
+                      </a>
+                      <p className="mt-1 text-xs text-muted-foreground">{option.detail}</p>
+                    </div>
+                  ))}
+                </section>
+              )}
+              {song.youtubeUrl && !playable?.mp3Source && (
+                <p role="status" className="mt-4 text-sm text-muted-foreground">
+                  {lookupError ? (
+                    <>Download check unavailable. <button type="button" onClick={() => setAttempt((current) => current + 1)} className="underline">Retry</button></>
+                  ) : matchedAudio === undefined ? "Checking for a downloadable copy…" : "No verified in-app MP3 is available for this recording."}
+                </p>
+              )}
+            </section>
           </div>
         </motion.div>
       </div></main>
