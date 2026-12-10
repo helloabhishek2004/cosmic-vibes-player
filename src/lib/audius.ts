@@ -34,6 +34,9 @@ async function catalogRequest<T>(path: string, signal?: AbortSignal): Promise<T 
 
 function mapTrack(track: AudiusTrack): Song {
   const seconds = Math.max(0, Math.floor(track.duration || 0));
+  const streamUrl = `${API}/tracks/${track.id}/stream`;
+  const canDownload = track.is_downloadable && track.is_original_available &&
+    track.access?.download !== false && Number.isFinite(track.duration) && seconds > 0;
   return {
     id: `audius-${track.id}`,
     title: track.title,
@@ -43,10 +46,9 @@ function mapTrack(track: AudiusTrack): Song {
     year: Number(track.release_date?.slice(0, 4)) || new Date().getFullYear(),
     genre: [track.genre || "Music"],
     thumbnailUrl: track.artwork?.["480x480"] || track.artwork?.["150x150"] || "/placeholder.svg",
-    previewUrl: `${API}/tracks/${track.id}/stream`,
-    downloadUrl: track.is_downloadable && track.is_original_available && track.access?.download !== false
-      ? `${API}/tracks/${track.id}/download`
-      : undefined,
+    previewUrl: streamUrl,
+    downloadUrl: canDownload ? `${API}/tracks/${track.id}/download` : undefined,
+    mp3Source: canDownload ? { url: streamUrl, durationSeconds: track.duration } : undefined,
   };
 }
 
@@ -98,7 +100,7 @@ export async function findMatchingAudio(song: Song, signal: AbortSignal): Promis
   );
   const candidates = matches.map(mapTrack);
   const match = candidates.find((track) => track.downloadUrl) ?? candidates[0];
-  return match ? { ...song, previewUrl: match.previewUrl, downloadUrl: match.downloadUrl } : null;
+  return match ? { ...song, previewUrl: match.previewUrl, downloadUrl: match.downloadUrl, mp3Source: match.mp3Source } : null;
 }
 
 export async function getAudiusTrack(songId: string): Promise<Song | null> {

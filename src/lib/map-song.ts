@@ -7,6 +7,7 @@ export type ApiTrack = {
   title: string;
   artist: string;
   album?: string;
+  musicVideoType?: string;
   duration?: string;
   thumbnail?: string;
   year?: number;
@@ -19,6 +20,7 @@ export function mapApiTrackToSong(item: ApiTrack): Song {
     title: item.title,
     artist: item.artist,
     album: item.album || "Single",
+    musicVideoType: item.musicVideoType,
     duration: item.duration || "0:00",
     year: item.year || new Date().getFullYear(),
     genre: ["Music"],

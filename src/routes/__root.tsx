@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { BottomPlayer } from "../components/BottomPlayer";
+import { DownloadQueue } from "../components/DownloadQueue";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
@@ -127,6 +128,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <Outlet />
       <BottomPlayer />
+      <DownloadQueue />
     </QueryClientProvider>
   );
 }

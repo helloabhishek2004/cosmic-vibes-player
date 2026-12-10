@@ -9,6 +9,8 @@ export type Song = {
   thumbnailUrl: string;
   previewUrl: string;
   downloadUrl?: string;
+  mp3Source?: { url: string; durationSeconds: number };
+  musicVideoType?: string;
   youtubeUrl?: string;
   isrc?: string;
 };

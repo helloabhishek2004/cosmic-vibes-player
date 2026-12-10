@@ -97,15 +97,19 @@ function SongDetails({ song, autoPlay }: { song: Song; autoPlay: boolean }) {
     setLookupError(false);
     const lookup = async () => {
       const match = await findMatchingAudio(song, controller.signal);
-      if (match?.downloadUrl || song.isrc || controller.signal.aborted) return match;
+      if (match?.mp3Source || controller.signal.aborted) return match;
+      if (song.isrc && song.duration !== "0:00") return match;
 
       const metadata = await client.get<ApiTrack>(`/song/${song.id}`, {
         signal: controller.signal,
         timeout: 5_000,
       }).then((response) => response.data, () => null);
 
-      if (!metadata?.isrc || metadata.videoId !== song.id || controller.signal.aborted) return match;
-      return await findMatchingAudio({ ...song, isrc: metadata.isrc }, controller.signal) ?? match;
+      if (!metadata || metadata.videoId !== song.id || controller.signal.aborted) return match;
+      const duration = song.duration === "0:00" && metadata.duration ? metadata.duration : song.duration;
+      const isrc = song.isrc || metadata.isrc;
+      if (duration === song.duration && isrc === song.isrc) return match;
+      return await findMatchingAudio({ ...song, duration, isrc }, controller.signal) ?? match;
     };
     void lookup().then(
       (match) => { if (!controller.signal.aborted) setMatchedAudio(match); },
@@ -188,10 +192,10 @@ function SongDetails({ song, autoPlay }: { song: Song; autoPlay: boolean }) {
             </div>
             )}
             {active && status === "error" && <p className="mt-3 text-sm text-red-300">{errorDetails?.message || "Playback failed. Tap play to retry."}</p>}
-            {playable?.downloadUrl && (
+            {playable?.mp3Source && (
               <TrackDownload song={playable} className="mt-5 h-14 px-8 rounded-full gradient-bg text-white font-semibold inline-flex items-center gap-3 shadow-[0_10px_40px_-10px_rgba(123,111,240,0.8)] disabled:opacity-70" />
             )}
-            {storeOptions && !playable?.downloadUrl && (
+            {storeOptions && !playable?.mp3Source && (
               <section aria-label="Purchase a download" className="mt-5 space-y-3">
                 {storeOptions.map((option) => (
                   <div key={option.url}>
@@ -203,7 +207,7 @@ function SongDetails({ song, autoPlay }: { song: Song; autoPlay: boolean }) {
                 ))}
               </section>
             )}
-            {song.youtubeUrl && !playable?.downloadUrl && !storeOptions && (
+            {song.youtubeUrl && !playable?.mp3Source && !storeOptions && (
               <p role="status" className="mt-4 text-sm text-muted-foreground">
                 {lookupError ? (
                   <>Download check unavailable. <button type="button" onClick={() => setAttempt((current) => current + 1)} className="underline">Retry</button></>

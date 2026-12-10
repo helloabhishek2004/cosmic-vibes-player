@@ -9,6 +9,7 @@ import { stop } from "@/lib/audio-player";
 import { type Song } from "@/types/song";
 import client from "@/api/client";
 import { mapApiTracks, YOUTUBE_ID, type ApiTrack } from "@/lib/map-song";
+import { rankSearchResults } from "@/lib/search-ranking";
 import { getRecentlyPlayed, rankLocalRecommendations, type HistoryEntry } from "@/lib/recommendations";
 
 const SEARCH_DEBOUNCE_MS = 400;
@@ -101,7 +102,7 @@ function Home() {
         params: { q: trimmed },
         signal: controller.signal,
       });
-      const tracks = mapApiTracks(response.data);
+      const tracks = rankSearchResults(mapApiTracks(response.data), trimmed, getRecentlyPlayed());
       if (!controller.signal.aborted) {
         setResults(tracks);
         if (!tracks.length) setSearchError("No songs found. Try another title or artist.");

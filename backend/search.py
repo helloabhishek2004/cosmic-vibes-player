@@ -41,6 +41,8 @@ def _metadata(result: dict) -> dict:
         "videoId": result["videoId"],
         "title": result.get("title") or "Unknown title",
         "artist": artist or "Unknown artist",
+        "album": (result.get("album") or {}).get("name") or "",
+        "musicVideoType": result.get("videoType") or result.get("musicVideoType") or "",
         "duration": result.get("duration") or result.get("length") or "",
         "thumbnail": thumbnails[-1].get("url", "") if thumbnails else "",
     }
@@ -92,6 +94,7 @@ def get_song(video_id: str) -> dict | None:
     track = _metadata({
         "videoId": video_id,
         "title": details.get("title"),
+        "musicVideoType": details.get("musicVideoType"),
         "artists": [{"name": details.get("author")}],
         "duration": f"{seconds // 60}:{seconds % 60:02d}",
         "thumbnails": (details.get("thumbnail") or {}).get("thumbnails"),
