@@ -2,6 +2,8 @@ import re
 import time
 from functools import lru_cache
 
+import httpx
+from requests import Session
 from ytmusicapi import YTMusic
 
 
@@ -49,11 +51,42 @@ def search_songs(query: str) -> list[dict]:
     return [_metadata(result) for result in results if result.get("videoId")]
 
 
+class _SongSession(Session):
+    def request(self, method, url, **kwargs):
+        kwargs.setdefault("timeout", 2.5)
+        return super().request(method, url, **kwargs)
+
+
+def _public_song_metadata(video_id: str) -> dict | None:
+    response = httpx.get(
+        "https://www.youtube.com/oembed",
+        params={"url": f"https://www.youtube.com/watch?v={video_id}", "format": "json"},
+        timeout=3,
+    )
+    if response.status_code in (401, 404):
+        return None
+    response.raise_for_status()
+    data = response.json()
+    if not data.get("title"):
+        return None
+    return _metadata({
+        "videoId": video_id,
+        "title": data["title"],
+        "artists": [{"name": (data.get("author_name") or "").removesuffix(" - Topic")}],
+        "thumbnails": [{"url": data.get("thumbnail_url") or ""}],
+    })
+
+
 def get_song(video_id: str) -> dict | None:
-    response = YTMusic().get_song(video_id)
+    try:
+        with _SongSession() as session:
+            response = YTMusic(requests_session=session).get_song(video_id)
+    except Exception:
+        return _public_song_metadata(video_id)
+
     details = response.get("videoDetails") or {}
     if details.get("videoId") != video_id:
-        return None
+        return _public_song_metadata(video_id)
 
     seconds = int(details.get("lengthSeconds") or 0)
     track = _metadata({
