@@ -10,4 +10,5 @@ export type Song = {
   previewUrl: string;
   downloadUrl?: string;
   youtubeUrl?: string;
+  isrc?: string;
 };

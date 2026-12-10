@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.responses import StreamingResponse
 from resolver import VIDEO_ID_RE, ResolvedAudio, resolve_audio
-from search import get_song, search_songs
+from search import get_feed, get_song, search_songs
 
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:5173")
 FILENAME_RE = re.compile(r"[^A-Za-z0-9 ._()\-]+")
@@ -24,6 +24,16 @@ async def search(q: str):
         return await asyncio.to_thread(search_songs, query)
     except Exception:
         raise HTTPException(status_code=502, detail="YouTube Music search failed") from None
+
+
+@app.get("/feed")
+async def feed():
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(get_feed), timeout=12)
+    except TimeoutError:
+        raise HTTPException(status_code=504, detail="YouTube Music chart timed out") from None
+    except Exception:
+        raise HTTPException(status_code=502, detail="YouTube Music chart unavailable") from None
 
 
 @app.get("/health")

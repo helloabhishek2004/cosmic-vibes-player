@@ -10,6 +10,7 @@ export type ApiTrack = {
   duration?: string;
   thumbnail?: string;
   year?: number;
+  isrc?: string;
 };
 
 export function mapApiTrackToSong(item: ApiTrack): Song {
@@ -23,6 +24,7 @@ export function mapApiTrackToSong(item: ApiTrack): Song {
     genre: ["Music"],
     thumbnailUrl: item.thumbnail || "/placeholder.svg",
     previewUrl: "",
+    isrc: item.isrc,
     youtubeUrl: `https://music.youtube.com/watch?v=${item.videoId}`,
   };
 }

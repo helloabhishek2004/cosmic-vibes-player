@@ -10,7 +10,10 @@ type AudiusTrack = {
   genre?: string;
   release_date?: string;
   artwork?: { "150x150"?: string; "480x480"?: string };
-  user?: { name?: string };
+  user?: { name?: string; is_verified?: boolean };
+  isrc?: string;
+  description?: string;
+  ddex_app?: string;
   is_streamable?: boolean;
   is_downloadable?: boolean;
   is_unlisted?: boolean;
@@ -52,15 +55,50 @@ function isPlayable(track: AudiusTrack): boolean {
     track.is_streamable !== false && track.access?.stream !== false;
 }
 
-export async function getTrendingTracks(signal: AbortSignal): Promise<Song[]> {
-  const tracks = await catalogRequest<AudiusTrack[]>("/trending?limit=24", signal);
-  return (tracks ?? []).filter((track) => isPlayable(track) && !track.is_unlisted).map(mapTrack);
+function titleKey(value: string): string {
+  return value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-export async function searchAudius(query: string, signal: AbortSignal): Promise<Song[]> {
-  const params = new URLSearchParams({ query, limit: "24" });
-  const tracks = await catalogRequest<AudiusTrack[]>(`/search?${params}`, signal);
-  return (tracks ?? []).filter((track) => isPlayable(track) && !track.is_unlisted).map(mapTrack);
+function durationSeconds(duration: string): number {
+  return duration.split(":").reduce((seconds, part) => seconds * 60 + Number(part), 0);
+}
+
+function linksToVideo(description: string, videoId: string): boolean {
+  for (const link of description.matchAll(/https?:\/\/[^\s<>"')]+/gi)) {
+    try {
+      const url = new URL(link[0]);
+      if (url.hostname === "youtu.be" && url.pathname === "/" + videoId) return true;
+      if (["www.youtube.com", "youtube.com", "music.youtube.com"].includes(url.hostname)
+        && url.pathname === "/watch" && url.searchParams.get("v") === videoId) return true;
+    } catch {
+      continue;
+    }
+  }
+  return false;
+}
+
+function matchesRecording(source: AudiusTrack, song: Song): boolean {
+  const seconds = durationSeconds(song.duration);
+  if (!seconds || !Number.isFinite(source.duration) || Math.abs(source.duration - seconds) > 2) return false;
+
+  const isrc = source.isrc?.replace(/-/g, "").toUpperCase();
+  if (song.isrc && isrc) return song.isrc === isrc && Boolean(source.ddex_app || source.user?.is_verified);
+
+  return source.user?.is_verified === true &&
+    titleKey(source.title) === titleKey(song.title) &&
+    titleKey(source.user.name || "") === titleKey(song.artist) &&
+    linksToVideo(source.description || "", song.id);
+}
+
+export async function findMatchingAudio(song: Song, signal: AbortSignal): Promise<Song | null> {
+  const params = new URLSearchParams({ query: song.title + " " + song.artist, limit: "12" });
+  const tracks = await catalogRequest<AudiusTrack[]>("/search?" + params, signal);
+  const matches = (tracks ?? []).filter((track) =>
+    isPlayable(track) && !track.is_unlisted && matchesRecording(track, song),
+  );
+  const candidates = matches.map(mapTrack);
+  const match = candidates.find((track) => track.downloadUrl) ?? candidates[0];
+  return match ? { ...song, previewUrl: match.previewUrl, downloadUrl: match.downloadUrl } : null;
 }
 
 export async function getAudiusTrack(songId: string): Promise<Song | null> {

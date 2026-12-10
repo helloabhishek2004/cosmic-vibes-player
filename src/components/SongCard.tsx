@@ -41,6 +41,18 @@ export function SongCard({ song, playlist }: { song: Song; playlist?: Song[] }) 
           />
         </Link>
           {active && status === "playing" && <div className="absolute inset-0 ring-2 ring-[color:var(--cyan)]/60 rounded-2xl pointer-events-none" />}
+          {youtubeUrl && (
+            <Link
+              to="/song/$id"
+              params={{ id: song.id }}
+              search={{ play: true }}
+              onClick={rememberSong}
+              aria-label={`Play ${song.title}`}
+              className="absolute bottom-3 right-3 flex h-12 w-12 items-center justify-center rounded-full gradient-bg shadow-lg"
+            >
+              <Play size={18} fill="white" className="ml-0.5 text-white" />
+            </Link>
+          )}
           {!youtubeUrl && <motion.button whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.95 }} aria-label={active && status === "playing" ? `Pause ${song.title}` : `Play ${song.title}`} onClick={handlePlay} className="absolute bottom-3 right-3 w-12 h-12 rounded-full gradient-bg flex items-center justify-center shadow-lg">
             {status === "loading" ? <Loader2 size={18} className="text-white animate-spin" /> : active && status === "playing" ? <Pause size={18} fill="white" className="text-white" /> : <Play size={18} fill="white" className="text-white ml-0.5" />}
           </motion.button>}

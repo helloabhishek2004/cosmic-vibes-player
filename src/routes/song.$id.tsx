@@ -7,7 +7,7 @@ import { TrackDownload } from "@/components/TrackDownload";
 import { stop as stopAudio, toggleTrack, usePlayback, useAudioProgress, seek } from "@/lib/audio-player";
 import { type Song } from "@/types/song";
 import client from "@/api/client";
-import { getAudiusTrack } from "@/lib/audius";
+import { findMatchingAudio, getAudiusTrack } from "@/lib/audius";
 import { mapApiTrackToSong, YOUTUBE_ID, type ApiTrack } from "@/lib/map-song";
 
 const SELECTED_SONG_KEY = "dua.mp3:selected-song";
@@ -29,6 +29,7 @@ function formatTime(seconds: number): string {
 }
 
 export const Route = createFileRoute("/song/$id")({
+  validateSearch: (search: Record<string, unknown>): { play?: boolean } => ({ play: search.play === true || undefined }),
   loader: async ({ params }) => {
     const remembered = getRememberedSong(params.id);
     if (params.id.startsWith("audius-")) {
@@ -63,7 +64,42 @@ export const Route = createFileRoute("/song/$id")({
 
 function SongPage() {
   const song = Route.useLoaderData();
+  const { play } = Route.useSearch();
+  return <SongDetails key={song.id} song={song} autoPlay={play === true} />;
+}
+
+function SongDetails({ song, autoPlay }: { song: Song; autoPlay: boolean }) {
   const [imageSrc, setImageSrc] = useState(song.thumbnailUrl || PLACEHOLDER);
+  const [matchedAudio, setMatchedAudio] = useState<Song | null>();
+  const [lookupError, setLookupError] = useState(false);
+  const [usingMatchedAudio, setUsingMatchedAudio] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!song.youtubeUrl) return;
+    const controller = new AbortController();
+    setMatchedAudio(undefined);
+    setLookupError(false);
+    const lookup = async () => {
+      const match = await findMatchingAudio(song, controller.signal);
+      if (match?.downloadUrl || song.isrc || controller.signal.aborted) return match;
+
+      const metadata = await client.get<ApiTrack>(`/song/${song.id}`, {
+        signal: controller.signal,
+        timeout: 5_000,
+      }).then((response) => response.data, () => null);
+
+      if (!metadata?.isrc || metadata.videoId !== song.id || controller.signal.aborted) return match;
+      return await findMatchingAudio({ ...song, isrc: metadata.isrc }, controller.signal) ?? match;
+    };
+    void lookup().then(
+      (match) => { if (!controller.signal.aborted) setMatchedAudio(match); },
+      () => { if (!controller.signal.aborted) setLookupError(true); },
+    );
+    return () => controller.abort();
+  }, [song, attempt]);
+
+  const playable = song.youtubeUrl ? matchedAudio : song;
   useEffect(() => setImageSrc(song.thumbnailUrl || PLACEHOLDER), [song.thumbnailUrl]);
   const { active, status, errorDetails } = usePlayback(song.id);
   const { currentTime, duration } = useAudioProgress();
@@ -87,14 +123,14 @@ function SongPage() {
             <p className="text-xl text-muted-foreground mt-2">{song.artist}</p>
             <div className="flex flex-wrap gap-2 mt-5">{song.genre.map((g) => <span key={g} className="text-xs glass rounded-full px-3 py-1">{g}</span>)}</div>
             <div className="flex gap-6 mt-5 text-sm text-muted-foreground"><span>{song.duration}</span><span>{song.year}</span></div>
-            {song.youtubeUrl ? (
+            {song.youtubeUrl && !usingMatchedAudio && (
               <div className="mt-6">
                 <iframe
                   key={song.id}
-                  className="aspect-video w-full rounded-2xl"
+                  className="aspect-video min-h-[200px] w-full rounded-2xl"
                   title={`YouTube player for ${song.title}`}
-                  src={`https://www.youtube-nocookie.com/embed/${song.id}`}
-                  allow="encrypted-media; picture-in-picture; fullscreen"
+                  src={`https://www.youtube-nocookie.com/embed/${song.id}?playsinline=1${autoPlay ? "&autoplay=1" : ""}`}
+                  allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
                   referrerPolicy="strict-origin-when-cross-origin"
                   allowFullScreen
                 />
@@ -102,16 +138,50 @@ function SongPage() {
                   <ExternalLink size={16} /> Open in YouTube Music
                 </a>
               </div>
-            ) : (
+            )}
+            {song.youtubeUrl && playable && !usingMatchedAudio && (
+              <button
+                type="button"
+                className="mt-4 block text-sm underline"
+                onClick={() => {
+                  setUsingMatchedAudio(true);
+                  toggleTrack(playable);
+                }}
+              >
+                Play matched audio
+              </button>
+            )}
+            {song.youtubeUrl && usingMatchedAudio && (
+              <button
+                type="button"
+                className="mt-4 block text-sm underline"
+                onClick={() => {
+                  stopAudio();
+                  setUsingMatchedAudio(false);
+                }}
+              >
+                Open YouTube player
+              </button>
+            )}
+            {playable && (!song.youtubeUrl || usingMatchedAudio) && (
             <div className="mt-6 glass rounded-2xl p-4 flex items-center gap-4">
-              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.94 }} onClick={() => toggleTrack(song)} aria-label={isPlaying ? `Pause ${song.title}` : `Play ${song.title}`} className="w-12 h-12 shrink-0 rounded-full gradient-bg flex items-center justify-center shadow-lg">
+              <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.94 }} onClick={() => toggleTrack(playable)} aria-label={isPlaying ? `Pause ${song.title}` : `Play ${song.title}`} className="w-12 h-12 shrink-0 rounded-full gradient-bg flex items-center justify-center shadow-lg">
                 {isLoading ? <Loader2 size={20} className="text-white animate-spin" /> : isPlaying ? <Pause size={20} fill="white" className="text-white" /> : <Play size={20} fill="white" className="text-white ml-0.5" />}
               </motion.button>
               <div className="flex-1 min-w-0"><input type="range" min={0} max={duration || 100} step={0.1} value={active ? currentTime : 0} onChange={(e) => seek(Number(e.target.value))} aria-label="Seek" className="w-full h-2 bg-white/20 rounded-lg appearance-none cursor-pointer accent-purple-500" disabled={!active || duration === 0} style={{ background: duration ? `linear-gradient(to right, rgb(168, 85, 247) 0%, rgb(168, 85, 247) ${progress}%, rgba(255,255,255,.2) ${progress}%, rgba(255,255,255,.2) 100%)` : undefined }} /><div className="flex justify-between text-xs text-muted-foreground mt-1 tabular-nums"><span>{formatTime(active ? currentTime : 0)}</span><span>{formatTime(duration)}</span></div></div>
             </div>
             )}
             {active && status === "error" && <p className="mt-3 text-sm text-red-300">{errorDetails?.message || "Playback failed. Tap play to retry."}</p>}
-            <TrackDownload key={song.id} song={song} className="mt-5 h-14 px-8 rounded-full gradient-bg text-white font-semibold inline-flex items-center gap-3 shadow-[0_10px_40px_-10px_rgba(123,111,240,0.8)] disabled:opacity-70" />
+            {playable?.downloadUrl && (
+              <TrackDownload song={playable} className="mt-5 h-14 px-8 rounded-full gradient-bg text-white font-semibold inline-flex items-center gap-3 shadow-[0_10px_40px_-10px_rgba(123,111,240,0.8)] disabled:opacity-70" />
+            )}
+            {song.youtubeUrl && !playable?.downloadUrl && (
+              <p role="status" className="mt-4 text-sm text-muted-foreground">
+                {lookupError ? (
+                  <>Download check unavailable. <button type="button" onClick={() => setAttempt((current) => current + 1)} className="underline">Retry</button></>
+                ) : matchedAudio === undefined ? "Checking for a downloadable copy…" : "No verified download is available for this recording."}
+              </p>
+            )}
           </div>
         </motion.div>
       </div></main>
